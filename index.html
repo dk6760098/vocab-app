@@ -2,6 +2,7 @@
 <html lang="zh-CN" class="light">
 
 <head>
+    <link rel="manifest" href="manifest.json">
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>VocabMaster Pro</title>
@@ -528,21 +529,18 @@ beautiful"></textarea>
                 async function () {
 
                     if (!state.vocabLibrary.length) {
-
                         alert("请先添加词汇");
-
                         return;
                     }
 
                     this.disabled = true;
-
                     this.innerHTML = "生成中...";
 
                     $("quizContent").innerHTML = `
-                        <div class="card loading">
-                            AI 正在生成测验...
-                        </div>
-                    `;
+            <div class="card loading">
+                AI 正在生成短文与测验...
+            </div>
+        `;
 
                     const words = state.vocabLibrary
                         .slice(-8)
@@ -550,31 +548,180 @@ beautiful"></textarea>
                         .join(", ");
 
                     const prompt = `
-请使用这些单词生成一篇适合英语学习的短文：
+请使用以下英语单词生成一篇英语学习短文：
+
 ${words}
-                    `;
+
+并生成一道英语选择题：
+
+要求：
+
+1. 从短文中选择一个重点单词
+2. 给出四个英文选项
+3. 只有一个正确
+4. 三个选项需要具有迷惑性
+5. 不要中文选项
+6. 返回中文解析
+
+返回 JSON：
+
+{
+  "passage":"",
+  "question_word":"",
+  "question_sentence":"",
+  "options":[
+    "A.xxx",
+    "B.xxx",
+    "C.xxx",
+    "D.xxx"
+  ],
+  "correct_answer":"A",
+  "explanation_cn":""
+}
+        `;
 
                     const res = await callAI(prompt, "quiz");
 
                     this.disabled = false;
-
                     this.innerHTML = "开始 AI 智能测验";
 
                     if (!res) return;
 
+                    const optionsHTML = res.options.map((opt) => {
+
+                        const letter = opt.charAt(0);
+
+                        return `
+                <button
+                    class="quiz-option w-full text-left border rounded-xl p-3 hover:border-indigo-500 transition"
+                    data-answer="${letter}"
+                >
+                    ${opt}
+                </button>
+            `;
+                    }).join("");
+
                     $("quizContent").innerHTML = `
-                        <div class="card">
-                            <div class="whitespace-pre-line text-sm leading-7">
-                                ${res.passage}
-                            </div>
+            <div class="card">
 
-                            <hr class="my-4">
+                <div class="text-sm leading-7 whitespace-pre-line">
+                    ${res.passage}
+                </div>
 
-                            <div class="text-indigo-600 text-sm whitespace-pre-line">
-                                ${res.explanation_cn}
+                <hr class="my-4">
+
+                <div class="font-bold text-indigo-600 mb-2">
+                    单词测验
+                </div>
+
+                <div class="mb-3 text-sm">
+                    In the sentence:
+                </div>
+
+                <div class="bg-slate-50 p-3 rounded-xl text-sm italic mb-4">
+                    ${res.question_sentence}
+                </div>
+
+                <div class="mb-3 font-bold">
+                    What is the closest meaning of:
+                    <span class="text-indigo-600">
+                        ${res.question_word}
+                    </span>
+                    ?
+                </div>
+
+                <div class="space-y-2">
+                    ${optionsHTML}
+                </div>
+
+                <div
+                    id="quizResult"
+                    class="mt-4 hidden"
+                ></div>
+
+            </div>
+        `;
+
+                    document.querySelectorAll(".quiz-option")
+                        .forEach((btn) => {
+
+                            btn.addEventListener("click", function () {
+
+                                const userAnswer =
+                                    this.dataset.answer;
+
+                                const resultBox =
+                                    $("quizResult");
+
+                                resultBox.classList.remove("hidden");
+
+                                if (
+                                    userAnswer ===
+                                    res.correct_answer
+                                ) {
+
+                                    this.classList.add(
+                                        "border-green-500",
+                                        "bg-green-50"
+                                    );
+
+                                    resultBox.innerHTML = `
+                            <div class="p-3 rounded-xl bg-green-50 border border-green-300">
+                                <div class="font-bold text-green-700">
+                                    回答正确
+                                </div>
+
+                                <div class="mt-2 text-sm text-slate-700">
+                                    ${res.explanation_cn}
+                                </div>
                             </div>
-                        </div>
-                    `;
+                        `;
+
+                                } else {
+
+                                    this.classList.add(
+                                        "border-red-500",
+                                        "bg-red-50"
+                                    );
+
+                                    document.querySelectorAll(".quiz-option")
+                                        .forEach((b) => {
+
+                                            if (
+                                                b.dataset.answer ===
+                                                res.correct_answer
+                                            ) {
+                                                b.classList.add(
+                                                    "border-green-500",
+                                                    "bg-green-50"
+                                                );
+                                            }
+                                        });
+
+                                    resultBox.innerHTML = `
+                            <div class="p-3 rounded-xl bg-red-50 border border-red-300">
+                                <div class="font-bold text-red-700">
+                                    回答错误
+                                </div>
+
+                                <div class="mt-2 text-sm">
+                                    正确答案：
+                                    ${res.correct_answer}
+                                </div>
+
+                                <div class="mt-2 text-sm text-slate-700">
+                                    ${res.explanation_cn}
+                                </div>
+                            </div>
+                        `;
+                                }
+
+                                document.querySelectorAll(".quiz-option")
+                                    .forEach((b) => {
+                                        b.disabled = true;
+                                    });
+                            });
+                        });
                 }
             );
 
@@ -709,9 +856,17 @@ ${words}
             $("navSettings").addEventListener(
                 "click",
                 () => switchView("settings")
+
             );
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(function () { console.log('Service Worker 注册成功！'); })
+                    .catch(function (err) { console.log('注册失败: ', err); });
+            }
         });
+
     </script>
+
 </body>
 
 </html>
