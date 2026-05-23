@@ -31,7 +31,6 @@
 
 <body class="font-sans text-slate-800 dark:text-slate-100 min-h-screen pb-24">
 
-    <!-- Header -->
     <header class="sticky top-0 z-40 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b dark:border-slate-800">
         <div class="max-w-lg mx-auto px-4 h-16 flex items-center justify-between">
             <h1 class="font-bold text-lg text-indigo-600 dark:text-indigo-400">VocabMaster</h1>
@@ -43,7 +42,6 @@
         </div>
     </header>
 
-    <!-- Main Content -->
     <main class="max-w-lg mx-auto px-4 py-6">
         <div id="view-lookup" class="space-y-4">
             <input type="text" id="wordInput" placeholder="输入单词查询..."
@@ -77,7 +75,6 @@
         </section>
     </main>
 
-    <!-- Bottom Nav -->
     <nav class="fixed bottom-0 w-full bg-white dark:bg-slate-900 border-t z-50">
         <div class="max-w-lg mx-auto flex justify-around p-2">
             <button onclick="switchView('lookup')" class="p-2 flex flex-col items-center"><i
@@ -90,111 +87,119 @@
     </nav>
 
     <script>
-        var state = {
+        // 初始化全局状态
+        window.appState = {
             apiKey: localStorage.getItem('ds_key') || '',
             vocabLibrary: JSON.parse(localStorage.getItem('myVocabLib') || '[]'),
             timer: 0, isRunning: false, timerInterval: null
         };
 
-        function cleanJson(str) {
-            return str.replace(/```json\n?/g, "").replace(/
-                ```/g, "").trim(); }
-
-        async function callAI(content, mode) {
-            if (!state.apiKey) { alert("请先在 Config 设置 API Key"); return null; }
-            var systemPrompt = (mode === 'lookup') ? 
-                "你是一个英语导师。输出严格 JSON: {\"word\":\"\", \"phonetic\":\"\", \"definition_en\":\"\", \"definition_cn\":\"\"}" : 
-                "你是一个英语导师。输出严格 JSON: {\"passage\":\"填空短文，目标词用______代替\", \"explanation_cn\":\"详细解析\"}";
-            try {
-                var response = await fetch('https://api.deepseek.com/chat/completions', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + state.apiKey },
-                    body: JSON.stringify({
-                        model: "deepseek-chat",
-                        messages: [{role: "system", content: systemPrompt}, {role: "user", content: content}],
-                        response_format: { type: "json_object" }
-                    })
-                });
-                var data = await response.json();
-                return JSON.parse(cleanJson(data.choices[0].message.content));
-            } catch (e) { console.error("AI Error:", e); return null; }
-        }
-
-        function saveWord(wordData) {
-            if (!state.vocabLibrary.find(function(w) { return w.word === wordData.word; })) {
-                wordData.level = 1;
-                state.vocabLibrary.push(wordData);
-                localStorage.setItem('myVocabLib', JSON.stringify(state.vocabLibrary));
-            }
-        }
-
-        async function handleBatchImport() {
-            var textarea = document.getElementById('importArea');
-            var words = textarea.value.split(/[\s,]+/);
-            alert("正在导入...");
-            for (var i = 0; i < words.length; i++) {
-                if (!words[i].trim()) continue;
-                var data = await callAI(words[i], 'lookup');
-                if (data) saveWord(data);
-            }
-            alert("导入完成");
-            textarea.value = "";
-        }
-
-        async function startContextualQuiz() {
-            var set = state.vocabLibrary.sort(function(a,b) { return a.level - b.level; }).slice(0,5);
-            if (set.length === 0) { alert("请先导入单词！"); return; }
-            var wordStr = "";
-            for(var i=0; i<set.length; i++) { wordStr += set[i].word + (i < set.length-1 ? ", " : ""); }
-            var res = await callAI("Context: " + wordStr, 'quiz');
-            if (res) {
-                document.getElementById('quizContent').innerHTML = 
-                    '<div class="p-4 bg-white dark:bg-slate-700 rounded-xl border border-indigo-200 leading-relaxed">' + res.passage + '</div>' +
-                    '<div class="p-4 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl text-sm text-indigo-700 dark:text-indigo-300">' + res.explanation_cn + '</div>';
-            }
-        }
-
-        function switchView(v) { 
+        // UI 切换
+        window.switchView = function (v) {
             var views = ['lookup', 'study', 'settings'];
-            for(var i=0; i<views.length; i++) document.getElementById('view-' + views[i]).classList.toggle('hidden', views[i] !== v);
-        }
-
-        function saveSettings() {
-            state.apiKey = document.getElementById('apiKeyInput').value;
-            localStorage.setItem('ds_key', state.apiKey);
-            alert("API Key 已保存");
-        }
-
-        document.getElementById('wordInput').onkeydown = async function(e) {
-            if (e.key === 'Enter') {
-                var res = await callAI(e.target.value, 'lookup');
-                if (res) {
-                    saveWord(res);
-                    document.getElementById('wordResult').innerHTML = '<div class="p-6 bg-white dark:bg-slate-800 rounded-3xl border"><h2 class="text-2xl font-bold">' + res.word + '</h2><p class="text-sm text-indigo-500">' + (res.phonetic || '') + '</p><p class="mt-2 font-bold">' + res.definition_en + '</p><p class="text-slate-500 text-sm">' + res.definition_cn + '</p></div>';
-                }
+            for (var i = 0; i < views.length; i++) {
+                var el = document.getElementById('view-' + views[i]);
+                if (el) el.classList.toggle('hidden', views[i] !== v);
             }
         };
 
-        function toggleTimer() {
-            state.isRunning = !state.isRunning;
+        // 定时器
+        window.toggleTimer = function () {
+            window.appState.isRunning = !window.appState.isRunning;
             var btn = document.getElementById('timerToggleBtn');
-            if (state.isRunning) {
+            if (window.appState.isRunning) {
                 btn.innerHTML = '<i class="fa-solid fa-pause"></i>';
-                state.timerInterval = setInterval(function() {
-                    state.timer++;
-                    var h = Math.floor(state.timer / 3600).toString().padStart(2, '0');
-                    var m = Math.floor((state.timer % 3600) / 60).toString().padStart(2, '0');
-                    var s = (state.timer % 60).toString().padStart(2, '0');
+                window.appState.timerInterval = setInterval(function () {
+                    window.appState.timer++;
+                    var h = Math.floor(window.appState.timer / 3600).toString().padStart(2, '0');
+                    var m = Math.floor((window.appState.timer % 3600) / 60).toString().padStart(2, '0');
+                    var s = (window.appState.timer % 60).toString().padStart(2, '0');
                     document.getElementById('timerDisplay').textContent = h + ":" + m + ":" + s;
                 }, 1000);
             } else {
                 btn.innerHTML = '<i class="fa-solid fa-play"></i>';
-                clearInterval(state.timerInterval);
+                clearInterval(window.appState.timerInterval);
             }
-        }
+        };
 
-        if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
-        document.getElementById('apiKeyInput').value = state.apiKey;
+        // AI 调度器
+        window.callAI = async function (content, mode) {
+            if (!window.appState.apiKey) { alert("请在 Config 设置 API Key"); return null; }
+            var systemPrompt = (mode === 'lookup') ?
+                "输出 JSON: {\"word\":\"\", \"phonetic\":\"\", \"definition_en\":\"\", \"definition_cn\":\"\"}" :
+                "输出 JSON: {\"passage\":\"填空短文，目标词用______代替\", \"explanation_cn\":\"详细解析\"}";
+            try {
+                var response = await fetch('https://api.deepseek.com/chat/completions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.appState.apiKey },
+                    body: JSON.stringify({
+                        model: "deepseek-chat",
+                        messages: [{ role: "system", content: systemPrompt }, { role: "user", content: content }],
+                        response_format: { type: "json_object" }
+                    })
+                });
+                var data = await response.json();
+                var raw = data.choices[0].message.content.replace(/```json\n?/g, "").replace(/
+                    ```/g, "").trim();
+                return JSON.parse(raw);
+            } catch (e) { console.error(e); return null; }
+        };
+
+        // 词库逻辑
+        window.saveSettings = function() {
+            window.appState.apiKey = document.getElementById('apiKeyInput').value;
+            localStorage.setItem('ds_key', window.appState.apiKey);
+            alert("设置已保存");
+        };
+
+        window.saveWord = function(data) {
+            if (!window.appState.vocabLibrary.find(function(w) { return w.word === data.word; })) {
+                data.level = 1;
+                window.appState.vocabLibrary.push(data);
+                localStorage.setItem('myVocabLib', JSON.stringify(window.appState.vocabLibrary));
+            }
+        };
+
+        window.handleBatchImport = async function() {
+            var textarea = document.getElementById('importArea');
+            var words = textarea.value.split(/[\s,]+/);
+            alert("开始导入...");
+            for(var i=0; i<words.length; i++) {
+                if(!words[i].trim()) continue;
+                var res = await window.callAI(words[i], 'lookup');
+                if(res) window.saveWord(res);
+            }
+            alert("导入完成");
+            textarea.value = "";
+        };
+
+        window.startContextualQuiz = async function() {
+            var set = window.appState.vocabLibrary.sort(function(a,b) { return a.level - b.level; }).slice(0,5);
+            if(set.length === 0) { alert("请先导入单词"); return; }
+            var wordStr = "";
+            for(var i=0; i<set.length; i++) wordStr += set[i].word + (i < set.length-1 ? ", " : "");
+            var res = await window.callAI("Context: " + wordStr, 'quiz');
+            if(res) {
+                document.getElementById('quizContent').innerHTML = 
+                    '<div class="p-4 bg-white dark:bg-slate-700 rounded-xl border">' + res.passage + '</div>' +
+                    '<div class="p-4 mt-2 bg-indigo-50 text-sm">' + res.explanation_cn + '</div>';
+            }
+        };
+
+        // 初始化
+        document.getElementById('apiKeyInput').value = window.appState.apiKey;
+        document.getElementById('wordInput').addEventListener('keydown', async function(e) {
+            if(e.key === 'Enter') {
+                var res = await window.callAI(e.target.value, 'lookup');
+                if(res) {
+                    window.saveWord(res);
+                    document.getElementById('wordResult').innerHTML = 
+                        '<div class="p-6 bg-white rounded-3xl border"><h2 class="text-2xl font-bold">' + res.word + '</h2><p>' + res.definition_cn + '</p></div>';
+                }
+            }
+        });
+
+        if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
     </script>
 </body>
 
